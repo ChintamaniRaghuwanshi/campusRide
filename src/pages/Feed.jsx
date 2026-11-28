@@ -1,0 +1,50 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { BadgeCheck, Copy, Filter, MapPin, Plus, Share2, SlidersHorizontal, Users, X } from 'lucide-react';
+import { api } from '../lib/api';
+import { usePolling } from '../hooks/usePolling';
+
+const hubs=['Koramangala','HSR Layout','Indiranagar','Electronic City','BTM Layout','Whitefield','Jayanagar','Marathahalli'];
+const modeIcons={auto_cab:'🛺',offer_seat:'🚗',walking:'🚶'};
+const modeLabels={auto_cab:'Auto / Cab Split',offer_seat:'Offer a Seat',walking:'Walking Buddy'};
+function dateLabel(v){const d=new Date(v);const today=new Date();const tomorrow=new Date();tomorrow.setDate(today.getDate()+1);if(d.toDateString()==today.toDateString())return `Today, ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;if(d.toDateString()==tomorrow.toDateString())return `Tomorrow, ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;return d.toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+
+export default function Feed(){
+ const [params,setParams]=useSearchParams();const location=useLocation();const navigate=useNavigate();
+ const [rides,setRides]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+ const [postOpen,setPostOpen]=useState(params.get('post')==='1');const [requestRide,setRequestRide]=useState(null);
+ const load=useCallback(async()=>{try{const q=params.toString();const d=await api(`rides-list${q?`?${q}`:''}`);setRides(d.rides);setError('')}catch(e){setError(e.message)}finally{setLoading(false)}},[params]);
+ usePolling(load);useEffect(()=>setPostOpen(params.get('post')==='1'),[location.search]);
+ const filter=(k,v)=>{const n=new URLSearchParams(params);v?n.set(k,v):n.delete(k);setParams(n)};
+ return <div className="feed-page">
+  <div className="page-heading"><div><span className="eyebrow">Live campus board</span><h1>Campus Ride Feed</h1></div><button className="primary-btn desktop-post" onClick={()=>setPostOpen(true)}><Plus/> Post a Ride</button></div>
+  <div className="filter-bar"><select aria-label="Direction" value={params.get('direction')||''} onChange={e=>filter('direction',e.target.value)}><option value="">Any direction</option><option value="campus_to_hub">Campus → Hub</option><option value="hub_to_campus">Hub → Campus</option></select><select aria-label="Hub" value={params.get('hub')||''} onChange={e=>filter('hub',e.target.value)}><option value="">Any hub</option>{hubs.map(h=><option key={h}>{h}</option>)}</select><select aria-label="Ride mode" value={params.get('mode')||''} onChange={e=>filter('mode',e.target.value)}><option value="">Any mode</option>{Object.entries(modeLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select><select aria-label="Date" value={params.get('date')||''} onChange={e=>filter('date',e.target.value)}><option value="">Any date</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select><label className="check-filter"><input type="checkbox" checked={params.get('hideFull')==='true'} onChange={e=>filter('hideFull',e.target.checked?'true':'')}/> Hide full rides</label></div>
+  {error&&<div className="error-state">{error}</div>}
+  {loading?<div className="ride-grid">{[1,2,3].map(n=><div className="skeleton-card" key={n}/>)}</div>:rides.length?<div className="ride-grid">{rides.map(r=><RideCard ride={r} key={r.id} onJoin={()=>setRequestRide(r)} navigate={navigate}/>)}</div>:<div className="empty-state"><span>🛺</span><h2>No rides match just yet</h2><p>Be the first to post one for your route.</p><button className="primary-btn" onClick={()=>setPostOpen(true)}>Post a ride</button></div>}
+  {postOpen&&<PostRide onClose={()=>{setPostOpen(false);const n=new URLSearchParams(params);n.delete('post');setParams(n)}} onCreated={()=>{setPostOpen(false);load()}}/>}
+  {requestRide&&<JoinDialog ride={requestRide} onClose={()=>setRequestRide(null)} onDone={()=>{setRequestRide(null);load()}}/>}
+ </div>;
+}
+
+function RideCard({ride,onJoin,navigate}){
+ const percent=Math.min(100,(ride.filled_seats/ride.capacity)*100);
+ const route=ride.direction==='campus_to_hub'?`Campus Main Gate → ${ride.hub}`:`${ride.hub} → Campus Main Gate`;
+ const shareText=`Campus ride: ${route} at ${dateLabel(ride.departure_at)} — ${modeLabels[ride.ride_mode]}. Join on CampusRide: ${window.location.origin}/feed`;
+ const wa=`https://wa.me/?text=${encodeURIComponent(shareText)}`;
+ return <article className="ride-card"><div className="ride-card-head"><span className={`status-badge ${ride.status}`}>{ride.status==='open'?'Open':ride.status==='full'?'FULL':ride.status}</span>{ride.gender_preference==='same_gender'&&<span className="same-gender">Same gender</span>}</div><div className="route-title"><span className="mode-emoji">{modeIcons[ride.ride_mode]}</span><h2>{route}</h2></div>{ride.landmark&&<p className="landmark"><MapPin/> {ride.landmark}</p>}<p className="departure">{dateLabel(ride.departure_at)} {ride.flexible&&<b>±15 min</b>}</p><div className="seat-line"><span><Users/> {ride.filled_seats}/{ride.capacity} Seats Filled</span><span>{ride.capacity-ride.filled_seats} left</span></div><div className="seat-progress"><i style={{width:`${percent}%`}}/></div><div className="creator-row"><div className="avatar">{ride.creator.avatar_url?<img src={ride.creator.avatar_url} alt=""/>:<span>{ride.creator.full_name?.[0]||'?'}</span>}</div><div><b>{ride.creator.full_name||'Student'} <BadgeCheck/></b><small>{ride.creator.academic_year||''} Yr · {ride.creator.branch||''}</small></div><button className="join-btn" onClick={onJoin} disabled={ride.status==='full'}>{ride.status==='full'?'Full':'Request to Join'}</button></div><div className="card-share"><a href={wa} target="_blank" rel="noreferrer"><Share2/> WhatsApp</a><button onClick={()=>navigator.clipboard.writeText(shareText).then(()=>toast.success('Ride link copied'))}><Copy/> Copy</button></div></article>;
+}
+
+function PostRide({onClose,onCreated}){
+ const [loading,setLoading]=useState(false);const [form,setForm]=useState({direction:'campus_to_hub',hub:'Koramangala',landmark:'',departureAt:'',flexible:false,rideMode:'auto_cab',capacity:1,genderPreference:'open'});
+ const submit=async e=>{e.preventDefault();setLoading(true);try{const d=await api('rides-create',{method:'POST',body:JSON.stringify({...form,departureAt:new Date(form.departureAt).toISOString()})});toast.success('Ride published!');onCreated();const r=d.ride;const route=r.direction==='campus_to_hub'?`Campus Main Gate → ${r.hub}`:`${r.hub} → Campus Main Gate`;const text=`Campus ride: ${route} at ${dateLabel(r.departure_at)}. Join on CampusRide: ${window.location.origin}/feed`;window.open(`https://wa.me/?text=${encodeURIComponent(text)}`,'_blank','noopener,noreferrer')}catch(e){toast.error(e.message)}finally{setLoading(false)}};
+ return <div className="modal-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal" role="dialog" aria-modal="true"><div className="modal-head"><div><span className="eyebrow">Quick post</span><h2>Create a ride</h2></div><button className="icon-btn" onClick={onClose} aria-label="Close"><X/></button></div><form onSubmit={submit}>
+  <div className="form-grid"><label>Direction<select value={form.direction} onChange={e=>setForm({...form,direction:e.target.value})}><option value="campus_to_hub">Campus → Neighborhood</option><option value="hub_to_campus">Neighborhood → Campus</option></select></label><label>Area / Hub<select value={form.hub} onChange={e=>setForm({...form,hub:e.target.value})}>{hubs.map(h=><option key={h}>{h}</option>)}</select></label></div><label>Pickup landmark <small>(optional)</small><input value={form.landmark} maxLength="80" onChange={e=>setForm({...form,landmark:e.target.value})} placeholder="Main Gate, Library Circle"/></label><label>Departure date & time<input type="datetime-local" min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} value={form.departureAt} onChange={e=>setForm({...form,departureAt:e.target.value})} required/></label><label className="switch-line"><input type="checkbox" checked={form.flexible} onChange={e=>setForm({...form,flexible:e.target.checked})}/><span>Flexible ±15 mins</span></label><div className="form-grid"><label>Ride mode<select value={form.rideMode} onChange={e=>setForm({...form,rideMode:e.target.value})}>{Object.entries(modeLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label><label>Seats needed<input type="number" min="1" max="6" value={form.capacity} onChange={e=>setForm({...form,capacity:Number(e.target.value)})}/></label></div><label>Co-rider preference<select value={form.genderPreference} onChange={e=>setForm({...form,genderPreference:e.target.value})}><option value="open">Open to All</option><option value="same_gender">Same Gender Only</option></select></label><button className="primary-btn" disabled={loading}>{loading?'Publishing...':'Publish Ride'}</button>
+ </form></div></div>;
+}
+
+function JoinDialog({ride,onClose,onDone}){
+ const [note,setNote]=useState('');const [loading,setLoading]=useState(false);
+ const submit=async e=>{e.preventDefault();setLoading(true);try{await api('requests-create',{method:'POST',body:JSON.stringify({rideId:ride.id,note})});toast.success('Request sent!');onDone()}catch(e){toast.error(e.message)}finally{setLoading(false)}};
+ return <div className="modal-backdrop"><div className="modal small-modal"><div className="modal-head"><h2>Request to join</h2><button className="icon-btn" onClick={onClose}><X/></button></div><form onSubmit={submit}><label>Optional note<textarea maxLength="200" value={note} onChange={e=>setNote(e.target.value)} placeholder="Where should we meet?"/></label><div className="char-count">{note.length}/200</div><button className="primary-btn" disabled={loading}>{loading?'Sending...':'Send request'}</button></form></div></div>;
+}
