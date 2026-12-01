@@ -39,3 +39,19 @@ export async function requireAuth(event) {
     return { response: error(401, 'Session is invalid') };
   }
 }
+
+export function isAdminUser(user) {
+  // Compare normalized emails so spaces and capitalization in configuration don't matter.
+  const adminEmails = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map(email => email.trim().toLowerCase())
+    .filter(Boolean);
+  return adminEmails.includes(user?.email?.trim().toLowerCase());
+}
+
+export async function requireAdmin(event) {
+  const auth = await requireAuth(event);
+  if (auth.response) return auth;
+  if (!isAdminUser(auth.user)) return { response: error(403, 'Admin access required') };
+  return auth;
+}

@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getDb } from './_lib/db.js';
-import { signUser, authCookie } from './_lib/auth.js';
+import { isAdminUser, signUser, authCookie } from './_lib/auth.js';
 import { error, json } from './_lib/response.js';
 
 export async function handler(event) {
@@ -30,5 +30,5 @@ export async function handler(event) {
     user=created;
   }
   const token=signUser(user.id);
-  return json(200,{ user, profileCompleted:user.profile_completed },{'set-cookie':authCookie(token)});
+  return json(200,{ user, profileCompleted:user.profile_completed, isAdmin:isAdminUser(user) },{'set-cookie':authCookie(token)});
 }

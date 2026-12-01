@@ -46,6 +46,7 @@ Copy-Item .env.example .env
 ```
 
 Set `ALLOWED_EMAIL_DOMAINS` to domains allowed by your college, for example `college.edu.in,student.college.edu.in`.
+Set `ADMIN_EMAILS` to a comma-separated list of exact admin account email addresses, for example `admin@college.edu.in,staff@college.edu.in`. Admin access is checked by the Netlify Functions against the signed-in user's email.
 
 Generate a strong JWT secret:
 

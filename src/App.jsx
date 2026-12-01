@@ -6,6 +6,7 @@ import Feed from './pages/Feed';
 import MyRides from './pages/MyRides';
 import Notifications from './pages/Notifications';
 import Profile from './pages/Profile';
+import AdminDashboard from './pages/AdminDashboard';
 import Shell from './components/Shell';
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -19,6 +20,7 @@ export default function App(){
    <Route path="/my-rides" element={<MyRides/>}/>
    <Route path="/notifications" element={<Notifications/>}/>
    <Route path="/profile" element={<Profile/>}/>
+   <Route path="/admin" element={<ProtectedRoute adminOnly><AdminDashboard/></ProtectedRoute>}/>
   </Route>
   <Route path="*" element={<Navigate to="/" replace/>}/>
  </Routes>;
